@@ -63,57 +63,103 @@ python main.py status
 ## 项目结构
 
 ```
-├── core.py        # 业务核心（加密、登录、任务、签到）
-├── app.py         # tkinter桌面版
-├── main.py        # 命令行版
-├── config.yml     # 配置（学校、校区、密钥）
+├── sign_final.py   # 现役签到脚本（本轮实测通过）
+├── cpdaily.py      # 登录与会话模块
+├── core.py         # 业务核心（原作者实现，保留）
+├── app.py          # tkinter 桌面版
+├── main.py         # 命令行版
+├── BLOCKERS.md     # 完整踩坑记录（含密钥定位过程）
+├── ref/            # 逆向分析报告 + 密钥工具
+├── web/            # Web 控制台（FastAPI + React）
+│   ├── ARCHITECTURE.md
+│   ├── README-deployment.md
+│   └── ACCEPTANCE.md
+├── config.yml      # 配置（学校、校区、密钥）
 ├── .session_cookies.json  # 登录会话文件（自动生成）
 └── requirements.txt
 ```
 
-## ⚠️ 当前已知问题 —— 急寻英雄好汉
+## ✅ 已知问题已解决 —— "版本过低" 的真相
 
-### 症状
+> 本节原为「急寻英雄好汉」，现更新为实际解法。**问题已修复，签到可正常跑通。**
+
+### 症状（已解决）
 
 签到时报错：**"今日校园版本过低，请更新至最新版本！"**
 
-### 病因
+### 真相：这不是版本问题，是解密失败
 
-今日校园 9.9.11 换了加密密钥，项目里用的 DES key（`XCE927==`）和 AES key（`SASEoK4Pa5d4SssO`）是 2022 年的老古董，已经被服务端拉黑。
+服务端返回的这句话是**伪装错误**。它的真实含义是：
 
-### 想治好它，你需要
+> **「我用当前密钥解不开你的 `bodyString`。」**
 
-1. 一台 root 过的 Android 手机
-2. 装上今日校园 9.9.11（APK 在项目 `apk/` 目录下）
-3. 跑 Frida hook 加密函数，把新的 key 捞出来
-4. 更新 `core.py` 里的 des_key 和 aes_key
-5. 发个 PR 救万民于水火
+服务端认为解不开 = 你用的是旧客户端 = 谎称"版本过低"。所以改 UA、改版本号、改请求头**全都没用** —— 门不在那儿。
 
-模拟器全试了一圈（雷电 9 闪退、雷电 14 闪退、MuMu 也闪退），最后发现这破 App 的 IJM 加密保护会检测模拟器环境，真机才能跑。
+### 新密钥
 
-**如果你有 root 手机 + 会玩 Frida，欢迎来搞。** 搞定了你就是这个项目的大恩人，新疆师范大学的学子会记住你的。
+9.9.x 起签到请求体改用下面这套（旧的 `abcdfe0987612345` + AES-ECB 已废弃）：
 
-### 本来想干嘛
+```python
+bodyString = base64( AES-128-CBC-PKCS7( json(内层表单), key="hru89rwr87Nthifa" ) )
+IV         = 01 02 03 04 05 06 07 08 09 01 02 03 04 05 06 07
+外层 version=first_v4   calVersion=firstv
+```
 
-卡在 key 的问题之前，下一步计划是这样的：
+| 用途 | 算法 | 密钥 | IV |
+|---|---|---|---|
+| 请求体 `bodyString` | AES-128-CBC / PKCS7 | `hru89rwr87Nthifa` | `01..09 01..07` |
+| 请求头 `Cpdaily-Extension` | DES-CBC / PKCS5 | `XCE927==` | `01..08` |
 
-1. 修复版本检测问题，让签到能正常跑
-2. 部署到服务器（Linux + cron 定时任务），每天自动扫码签到，彻底解放双手
-3. 加推送通知（签到成功/失败发到微信或钉钉）
-4. 支持多用户（帮室友也签了）
-5. 网页端管理后台（查看签到记录、手动触发签到）
+**注意**：`Cpdaily-Extension` 头服务端**并不校验**（实测传空值也照样通过）。别在这上面浪费时间。
 
-现在全都卡在第一步，后面的事等 key 出来再说吧。
+### 密钥可自动轮换
+
+密钥是全平台固定值，但服务端留了轮换接口。变了就重新取：
+
+```
+POST https://mobile.campushoy.com/app/auth/dynamic/secret/getSecretKey/v-920   （无需登录）
+返回 catSecret → fkey_cat = interleave("h8r7uN8t" + catSecret)
+```
+
+实测：`catSecret=9hriwfra` → `fkey_cat=hru89rwr87Nthifa`
+
+### 排查方法：解密预言机
+
+这是定位密钥时最好用的技巧 ——
+
+| 响应 | 含义 |
+|---|---|
+| `code 4 版本过低` | **服务端解不开 bodyString** |
+| 其它（如 `2210990000 查寝已结束`） | 解密成功，只是卡在业务校验 |
+
+所以拿候选密钥加密后提交，**只要不是 `code 4`，密钥就是对的**。当时就是用这个方法在 22 组候选里逐个试出来的。
+
+> ⚠️ 注意：空响应不能当成功。曾因把空响应误判为"命中"而白高兴一场 —— 判定前先确认响应非空。
+
+### 补充：APK 挖不出密钥
+
+今日校园 APK（`com.wisedu.cpdaily`）有**爱加密 + zxprotect 双层加固**，`classes.dex` 只有 13KB，真代码在 `assets/ijiami.dat`（19.6MB）里且全加密，静态搜不到任何密钥。这条路要动态脱壳，成本很高 —— 上面那套密钥是从社区已有的逆向成果里拿到的。
+
+**真正省事的突破口是抓包**：用 Stream（iOS）抓一次真机的 `submitSign`，请求体形状就全暴露了。注意 iOS 上证书要**装两次**才生效（`设置 → 通用 → 关于本机 → 证书信任设置` 打开完全信任），否则 HAR 里全是 `CONNECT` + `status=0`。
+
+### 本来想干嘛（进展）
+
+1. ✅ 修复版本检测问题，让签到能正常跑
+2. ✅ 网页端管理后台（查看签到记录、手动触发、实时日志）
+3. ⬜ 部署到服务器定时自动签到
+4. ⬜ 推送通知
+5. ⬜ 多用户
 
 ## 技术说明
 
 | 项目 | 说明 |
 |------|------|
-| 加密方式 | DES(AES) + AES-CBC + MD5 签名 |
-| APP版本 | cpdaily/wisedu 9.9.11 |
-| 定位方式 | 校区固定经纬度（无需GPS） |
+| 加密方式 | AES-128-CBC（bodyString）+ DES-CBC（Cpdaily-Extension）+ MD5 签名 |
+| APP版本 | cpdaily/wisedu 9.9.24 |
+| 定位方式 | 固定经纬度（无需 GPS），位置字符串可配置 |
 | 会话有效期 | 7天 |
-| 当前密钥状态 | ❌ 已失效，等待勇士提取新 key |
+| 当前密钥状态 | ✅ 有效 — `hru89rwr87Nthifa`（可经 `getSecretKey` 接口轮换后重取） |
+| 验证码 | 按需触发。`checkValidation.validation == false` 时不需要 |
 
 ## 项目演化史
 
@@ -161,13 +207,47 @@ python main.py status
 - ✅ 桌面版 GUI + 命令行双入口
 - ✅ 切换账号
 
-**卡住的地方：**
-- ❌ 签到提交时服务端返回"版本过低" — 今日校园 9.9.11 换了加密 key，老的 `XCE927==`（DES）和 `SASEoK4Pa5d4SssO`（AES）被拉黑
-- ❌ APK 有 IJM 加密保护，所有模拟器（雷电 9、雷电 14、MuMu）全部闪退，Frida 跑不了
-- ❌ 没有 root 真机，新 key 提取不出来
+**加密层（本轮攻克）：**
+- ✅ 定位到"版本过低"实为解密失败的伪装错误
+- ✅ 拿到新密钥 `hru89rwr87Nthifa`（AES-128-CBC），签到实测通过
+- ✅ 确证 `Cpdaily-Extension` 头服务端不校验
+- ✅ 确证验证码按需触发，多数情况不需要
 
-**距离一个正常能用的签到工具，就差一步：**
-拿到今日校园 9.9.11 的新 DES key 和 AES key，更新到 `core.py`。换 key 即复活，没有别的坑。
+**Web 控制台（`web/`）：**
+- ✅ FastAPI + React 全栈，独立 Worker 执行任务
+- ✅ 实时日志（SSE）、任务历史、账号配置、系统设置
+- ✅ 凭据 AES-GCM 加密入库，日志与响应统一脱敏
+- ✅ Docker Compose + Caddy 一键部署，含部署文档与验收记录
+
+**待办：**
+- ⬜ 服务器定时自动签到（目前需手动触发）
+- ⬜ 签到结果推送通知
+- ⬜ 人脸识别结果回查（`isFaceIdentify=1` 时进队列，`signStatus` 稍后才变 4）
+
+### 现役脚本
+
+| 文件 | 说明 |
+|---|---|
+| `sign_final.py` | **当前可用的签到脚本**（本轮实测通过） |
+| `cpdaily.py` | 登录与会话模块 |
+| `core.py` / `main.py` / `app.py` | 原作者的实现，保留未改动 |
+
+```bash
+# 直接跑
+CPD_USER=<学号> CPD_PASS='<密码>' .venv/bin/python sign_final.py
+
+# 位置可覆盖（默认取服务端围栏列表）
+CPD_POSITION='山东省菏泽市牡丹区国花大道' \
+CPD_LON=115.4857593387725 CPD_LAT=35.286599995552024 \
+CPD_USER=<学号> CPD_PASS='<密码>' .venv/bin/python sign_final.py
+```
+
+```bash
+# Web 控制台
+cd web && docker compose up -d --build
+```
+
+详见 `web/ARCHITECTURE.md`、`web/README-deployment.md`、`web/ACCEPTANCE.md`。
 
 ## 许可证
 

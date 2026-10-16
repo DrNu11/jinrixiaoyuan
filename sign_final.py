@@ -51,11 +51,12 @@ def upload_photo(c, path='myphoto.jpg'):
         print('  OSS 上传失败 %s %s'%(r.status_code,r.text[:120])); return ''
     return c.api(ATT+'/previewAttachment',{'ossKey':key}).get('datas') or ''
 
-def solve_captcha(c, dev):
+def solve_captcha(c, dev, uid=None):
     """仅当 checkValidation.validation==true 时才走（人工报格子号）"""
+    uid=uid or UID
     r=c.s.post(c.base+'/captcha-open-api/v1/captcha/create/scenesImage',
         headers={'X-Requested-With':'XMLHttpRequest','deviceId':dev},
-        files=[(k,(None,v)) for k,v in {'accountKey':AK,'sceneCode':SC,'tenantId':TID,'userId':UID}.items()],
+        files=[(k,(None,v)) for k,v in {'accountKey':AK,'sceneCode':SC,'tenantId':TID,'userId':uid}.items()],
         verify=False,timeout=25)
     res=r.json().get('result') or {}
     os.makedirs('cap',exist_ok=True); codes=[]
@@ -80,48 +81,98 @@ def solve_captcha(c, dev):
     print('  validate ->',json.dumps(j,ensure_ascii=False)[:120])
     return j.get('result') if j.get('code')==200 else ''
 
-def run(dry=False):
-    c=login(); print('[1] 登录 OK')
+FENCE='菏泽职业学院9号楼'
+
+def sign_one(acc, dry=False):
+    """给单个账号签到。acc: {user,password,photo,device_id?,label?,position?,lon?,lat?}
+
+    返回 {'ok':bool,'step':str,'error':str?,'detail':str?}
+    """
+    user=acc['user']; tag=acc.get('label') or user
+    uid=acc.get('uid') or user
+    dev=acc.get('device_id') or DEVICE_ID
+    photo_path=acc.get('photo') or 'myphoto.jpg'
+    P=lambda *a: print('  [%s] '%tag + ' '.join(str(x) for x in a))
+
+    c=Cpdaily()
+    if not c.login(user, acc['password']):
+        P('❌ 登录失败'); return {'ok':False,'step':'login','error':'登录失败'}
+    P('登录 OK')
     d=(c.list_attendance().get('datas') or {})
     uns=d.get('unSignedTasks') or []
     if not uns:
-        print('[!] 无未签任务（已签 %d）'%len(d.get('signedTasks') or [])); return
+        P('无未签任务（已签 %d）'%len(d.get('signedTasks') or []))
+        return {'ok':True,'step':'none','detail':'无未签任务'}
     t=uns[0]; INST=t['signInstanceWid']
-    print('[2] 任务=%s inst=%s'%(t.get('taskName'),INST))
+    P('任务=%s inst=%s'%(t.get('taskName'),INST))
     dd=c.api(ATT+'/detailSignInstance',{'signWid':t.get('signWid'),'signInstanceWid':INST}).get('datas') or {}
     pl=dd.get('signPlaceSelected') or []
-    p=next((x for x in pl if x.get('address')=='菏泽职业学院9号楼'), pl[0] if pl else {})
-    # 允许用环境变量覆盖位置：真机发的是设备反地理编码地址，不是围栏名
-    if os.environ.get('CPD_POSITION'): p['address']=os.environ['CPD_POSITION']
-    if os.environ.get('CPD_LON'):      p['longitude']=os.environ['CPD_LON']
-    if os.environ.get('CPD_LAT'):      p['latitude']=os.environ['CPD_LAT']
-    print('[3] 位置=%s isPhoto=%s isFaceIdentify=%s'%(p.get('address'),dd.get('isPhoto'),dd.get('isFaceIdentify')))
-    photo=upload_photo(c) if dd.get('isPhoto')==1 else ''
-    print('[4] 照片=%s'%(photo[:90] or '(无需)'))
-    cv=(c.api(ATT+'/checkValidation',{'deviceId':DEVICE_ID,'qrUuid':''}).get('datas') or {})
+    p=next((x for x in pl if x.get('address')==FENCE), pl[0] if pl else {})
+    # 位置可用账号配置覆盖：真机发的是反地理编码地址，不是围栏名
+    if acc.get('position'): p['address']=acc['position']
+    if acc.get('lon'):      p['longitude']=acc['lon']
+    if acc.get('lat'):      p['latitude']=acc['lat']
+    if not (p.get('longitude') and p.get('latitude')):
+        P('❌ 无可用围栏坐标'); return {'ok':False,'step':'place','error':'无围栏坐标'}
+    P('位置=%s isPhoto=%s'%(p.get('address'),dd.get('isPhoto')))
+
+    photo=upload_photo(c, photo_path) if dd.get('isPhoto')==1 else ''
+    if dd.get('isPhoto')==1 and not photo:
+        P('❌ 照片上传失败'); return {'ok':False,'step':'photo','error':'照片上传失败'}
+    P('照片 OK')
+
+    cv=(c.api(ATT+'/checkValidation',{'deviceId':dev,'qrUuid':''}).get('datas') or {})
     need=bool(cv.get('validation'))
-    print('[5] checkValidation -> 需要验证码=%s'%need)
-    ticket=solve_captcha(c,str(uuid.uuid4())) if need else ''
+    P('checkValidation -> 需要验证码=%s'%need)
+    ticket=solve_captcha(c,str(uuid.uuid4()),uid) if need else ''
+
     form={'longitude':float(p['longitude']),'latitude':float(p['latitude']),
           'isMalposition':0,'abnormalReason':'','signPhotoUrl':photo,
           'position':p.get('address',''),'ticket':ticket,'uaIsCpadaily':True,
           'signInstanceWid':INST}
     bs=enc_body(form)
     body={'lon':str(p['longitude']),'lat':str(p['latitude']),'version':'first_v4',
-          'calVersion':'firstv','bodyString':bs,'deviceId':DEVICE_ID,'userId':UID,
+          'calVersion':'firstv','bodyString':bs,'deviceId':dev,'userId':uid,
           'systemName':'iOS','systemVersion':'27.0','appVersion':'9.9.24',
           'model':'iPhone19,7','sign':calc_sign(form,bs)}
-    print('[6] 内层表单:',json.dumps(form,ensure_ascii=False)[:200])
-    if dry: print('[dry] 未提交'); return
+    if dry:
+        P('[dry] 未提交'); return {'ok':True,'step':'dry','detail':'演练未提交'}
     H={'Content-Type':'application/json','User-Agent':UA,'Accept':'*/*',
        'Accept-Language':'zh-Hans-CN','CpdailyClientType':'CPDAILY','CpdailyStandAlone':'0',
        'deviceType':'2','CacheTimeValue':'0','tenantId':TID}
     r=c.s.post(ATT+'/submitSign',headers=H,data=json.dumps(body,ensure_ascii=False),
                verify=False,timeout=30)
-    print('[7] submitSign ->',r.text[:250])
+    txt=r.text[:250]
+    P('submitSign ->',txt)
     time.sleep(2)
     d2=(c.list_attendance().get('datas') or {})
-    print('[8] 复核: 未签 %d / 已签 %d'%(len(d2.get('unSignedTasks') or []),len(d2.get('signedTasks') or [])))
+    n_uns=len(d2.get('unSignedTasks') or []); n_sig=len(d2.get('signedTasks') or [])
+    ok=('"code":"0"' in txt) or (n_uns==0 and n_sig>0)
+    P('复核: 未签 %d / 已签 %d  → %s'%(n_uns,n_sig,'✅ 成功' if ok else '❌ 未确认'))
+    return {'ok':ok,'step':'submit','detail':txt}
+
+def load_accounts():
+    """从 accounts.json 读账号表；缺省回落到环境变量单账号。"""
+    if os.path.exists('accounts.json'):
+        return json.load(open('accounts.json',encoding='utf-8'))
+    return [{'label':'default','user':os.environ['CPD_USER'],'password':os.environ['CPD_PASS'],
+             'photo':os.environ.get('CPD_PHOTO','myphoto.jpg')}]
+
+def run(dry=False):
+    accs=load_accounts()
+    print('=== 批量签到：%d 个账号 ==='%len(accs))
+    res=[]
+    for i,a in enumerate(accs,1):
+        print('\n--- [%d/%d] %s ---'%(i,len(accs),a.get('label') or a.get('user')))
+        try:
+            r=sign_one(a,dry=dry)
+        except Exception as e:
+            r={'ok':False,'step':'exception','error':str(e)[:150]}; print('  ❌ 异常:',r['error'])
+        r['label']=a.get('label') or a.get('user'); res.append(r)
+    print('\n=== 汇总 ===')
+    for r in res:
+        print('  %-12s %s  %s'%(r['label'],'✅' if r['ok'] else '❌', r.get('error') or r.get('detail','')))
+    print('成功 %d / %d'%(sum(1 for r in res if r['ok']),len(res)))
 
 if __name__=='__main__':
     run(dry='--dry' in sys.argv)
