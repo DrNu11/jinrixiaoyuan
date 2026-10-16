@@ -1,0 +1,44 @@
+# HTTPS 由 Caddy 自动申请与续期（需要域名已解析到本机，且 80/443 放通）
+# 本地无域名时用 :80 访问 http://localhost
+{
+	email {$ACME_EMAIL:admin@example.com}
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	# 安全响应头（应用层也设了一份，这里兜底）
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy same-origin
+		-Server
+	}
+
+	# 健康检查
+	handle /health {
+		reverse_proxy api:8000
+	}
+
+	# API 与 SSE
+	handle /api/* {
+		reverse_proxy api:8000 {
+			# SSE 需要关闭缓冲
+			flush_interval -1
+		}
+	}
+
+	# 前端静态资源；未命中的路径回落到 index.html（SPA 路由）
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	log {
+		output file /data/access.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}

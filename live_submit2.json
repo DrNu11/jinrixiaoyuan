@@ -1,0 +1,15 @@
+{
+ "submit": "{\"code\":\"4\",\"message\":\"今日校园版本过低，请更新至最新版本！\",\"userId\":null,\"userName\":null}",
+ "photo_url": "https://hw-wecres-counselor.campusphere.net/counselor/attendance/1020481510696504/attachment/eb3969532aa547988649cf093107814d",
+ "form": {
+  "signInstanceWid": "153274",
+  "signPhotoUrl": "https://hw-wecres-counselor.campusphere.net/counselor/attendance/1020481510696504/attachment/eb3969532aa547988649cf093107814d",
+  "longitude": "115.56509484837629",
+  "latitude": "35.20521523296029",
+  "isMalposition": 0,
+  "abnormalReason": "",
+  "position": "城建中德职教园2",
+  "uaIsCpadaily": true,
+  "signVersion": "1.0.0"
+ }
+}

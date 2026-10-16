@@ -1,0 +1,28 @@
+{
+ "policy": {
+  "code": "0",
+  "datas": {
+   "accessid": "HPUAX9XCPLECZ7RMD26U",
+   "dir": null,
+   "host": "https://hw-wecres-counselor.campusphere.net",
+   "policy": "eyJleHBpcmF0aW9uIjoiMjAyNi0xMC0xMVQxNDoyNDoyNi4zMjZaIiwiY29uZGl0aW9ucyI6W3sieC1vYnMtYWNsIjogInB1YmxpYy1yZWFkIn0seyJidWNrZXQiOiJ3ZWNsb3VkLXJlcyJ9LFsic3RhcnRzLXdpdGgiLCAiJGtleSIsImNvdW5zZWxvci9hdHRlbmRhbmNlLzEwMjA0ODE1MTA2OTY1MDQvYXR0YWNobWVudC84YTE2YjZlNDVlOWY0ZDgxYjBmY2VkZTk5MWFmYTFhNCJdXX0=",
+   "signature": "VxSQ/5tVbEbfjeSovt8pmuwSU0E=",
+   "fileName": "counselor/attendance/1020481510696504/attachment/8a16b6e45e9f4d81b0fcede991afa1a4",
+   "ossType": 2,
+   "formData": {
+    "key": "counselor/attendance/1020481510696504/attachment/8a16b6e45e9f4d81b0fcede991afa1a4",
+    "policy": "eyJleHBpcmF0aW9uIjoiMjAyNi0xMC0xMVQxNDoyNDoyNi4zMjZaIiwiY29uZGl0aW9ucyI6W3sieC1vYnMtYWNsIjogInB1YmxpYy1yZWFkIn0seyJidWNrZXQiOiJ3ZWNsb3VkLXJlcyJ9LFsic3RhcnRzLXdpdGgiLCAiJGtleSIsImNvdW5zZWxvci9hdHRlbmRhbmNlLzEwMjA0ODE1MTA2OTY1MDQvYXR0YWNobWVudC84YTE2YjZlNDVlOWY0ZDgxYjBmY2VkZTk5MWFmYTFhNCJdXX0=",
+    "signature": "VxSQ/5tVbEbfjeSovt8pmuwSU0E=",
+    "AccessKeyId": "HPUAX9XCPLECZ7RMD26U",
+    "x-obs-acl": "public-read"
+   }
+  },
+  "message": "SUCCESS"
+ },
+ "submit_empty": {
+  "code": "2210010000",
+  "message": "请提交正确的签到信息",
+  "userId": null,
+  "userName": null
+ }
+}

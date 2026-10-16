@@ -1,0 +1,18 @@
+{
+ "validation": {
+  "code": "0",
+  "message": "SUCCESS",
+  "datas": {
+   "validation": true,
+   "accountKey": "62de2b14e26afe6487b2587e",
+   "sceneCode": "62de32e3e26ac02f3d73f94b",
+   "tenantId": "1020481510696504",
+   "userId": "20251260291"
+  }
+ },
+ "policy": {
+  "code": "2210010000",
+  "datas": null,
+  "message": "用户类型不能为空！"
+ }
+}

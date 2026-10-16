@@ -1,0 +1,530 @@
+{
+ "openapi": "3.0.3",
+ "info": {},
+ "servers": [
+  {
+   "url": "https://hezevc.campusphere.net:443",
+   "description": "Inferred Url"
+  }
+ ],
+ "tags": [
+  {
+   "name": "health-checks-controller",
+   "description": "Health Checks Controller"
+  },
+  {
+   "name": "验证码",
+   "description": "Captcha Controller"
+  }
+ ],
+ "paths": {
+  "/captcha-open-api/v1/captcha/create/{type}": {
+   "post": {
+    "tags": [
+     "验证码"
+    ],
+    "summary": "创建验证码",
+    "operationId": "createUsingPOST",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "path",
+      "description": "type",
+      "required": true,
+      "style": "simple",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK"
+     },
+     "201": {
+      "description": "Created"
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/v1/captcha/getLimitExpire/{type}": {
+   "post": {
+    "tags": [
+     "验证码"
+    ],
+    "summary": "获取限流剩余时间",
+    "operationId": "getLimitExpireUsingPOST",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "path",
+      "description": "type",
+      "required": true,
+      "style": "simple",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Created"
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/v1/captcha/syncCaptchaInfo/{today}": {
+   "post": {
+    "tags": [
+     "验证码"
+    ],
+    "summary": "同步验证码信息",
+    "operationId": "syncCaptchaInfoUsingPOST",
+    "parameters": [
+     {
+      "name": "today",
+      "in": "path",
+      "description": "today",
+      "required": true,
+      "style": "simple",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CaptchaInfo"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Created"
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/v1/captcha/validate/{type}": {
+   "post": {
+    "tags": [
+     "验证码"
+    ],
+    "summary": "验证验证码",
+    "operationId": "validateUsingPOST",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "path",
+      "description": "type",
+      "required": true,
+      "style": "simple",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Created"
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/v1/captcha/validateTicket/{type}": {
+   "post": {
+    "tags": [
+     "验证码"
+    ],
+    "summary": "验证验证码",
+    "operationId": "validateTicketUsingPOST",
+    "parameters": [
+     {
+      "name": "type",
+      "in": "path",
+      "description": "type",
+      "required": true,
+      "style": "simple",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "Created"
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/": {
+   "get": {
+    "tags": [
+     "health-checks-controller"
+    ],
+    "summary": "健康监测",
+    "operationId": "healthChecksUsingGET",
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "*/*": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/fixed": {
+   "get": {
+    "tags": [
+     "health-checks-controller"
+    ],
+    "summary": "fixed",
+    "operationId": "fixedUsingGET",
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "query",
+      "description": "userId",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "period",
+      "in": "query",
+      "description": "period",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     },
+     {
+      "name": "max",
+      "in": "query",
+      "description": "max",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "*/*": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  },
+  "/captcha-open-api/sliding": {
+   "get": {
+    "tags": [
+     "health-checks-controller"
+    ],
+    "summary": "sliding",
+    "operationId": "slidingUsingGET",
+    "parameters": [
+     {
+      "name": "userId",
+      "in": "query",
+      "description": "userId",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "period",
+      "in": "query",
+      "description": "period",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     },
+     {
+      "name": "max",
+      "in": "query",
+      "description": "max",
+      "required": true,
+      "style": "form",
+      "schema": {
+       "type": "integer",
+       "format": "int32"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "OK",
+      "content": {
+       "*/*": {
+        "schema": {
+         "$ref": "#/components/schemas/Wrapper"
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "Unauthorized"
+     },
+     "403": {
+      "description": "Forbidden"
+     },
+     "404": {
+      "description": "Not Found"
+     }
+    },
+    "security": [
+     {
+      "Authorization": [
+       "global"
+      ]
+     }
+    ]
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "CaptchaInfo": {
+    "title": "CaptchaInfo",
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "string"
+     },
+     "correctImageCodes": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     },
+     "imageInfos": {
+      "uniqueItems": true,
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/ImageInfo"
+      }
+     },
+     "name": {
+      "type": "string"
+     },
+     "today": {
+      "type": "string"
+     }
+    }
+   },
+   "ImageInfo": {
+    "title": "ImageInfo",
+    "type": "object",
+    "properties": {
+     "categoryName": {
+      "type": "string"
+     },
+     "code": {
+      "type": "string"
+     },
+     "id": {
+      "type": "integer",
+      "format": "int64"
+     },
+     "path": {
+      "type": "string"
+     }
+    }
+   },
+   "Wrapper": {
+    "title": "Wrapper",
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "integer",
+      "format": "int32"
+     },
+     "message": {
+      "type": "string"
+     },
+     "result": {
+      "type": "object"
+     }
+    }
+   }
+  }
+ }
+}

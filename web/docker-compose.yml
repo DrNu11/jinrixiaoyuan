@@ -1,0 +1,93 @@
+# 单管理员自托管部署。postgres/redis 不暴露端口，仅内部网络可达。
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cpdaily}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD 必填}
+      POSTGRES_DB: ${POSTGRES_DB:-cpdaily}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cpdaily}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-cpdaily}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cpdaily}
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [internal]
+    # 不映射到宿主机端口：只允许 Caddy 经内部网络访问
+    expose: ["8000"]
+
+  worker:
+    build: ./backend
+    restart: unless-stopped
+    command: ["python", "-m", "app.runner.worker"]
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-cpdaily}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cpdaily}
+      REDIS_URL: redis://redis:6379/0
+      REPO_ROOT: /repo
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [internal]
+    volumes:
+      # 让 Worker 能读到仓库里的 sign_final.py 与打卡照片
+      - ../:/repo:ro
+
+  frontend:
+    build: ./frontend
+    restart: "no"
+    volumes:
+      # 把构建产物写入命名卷，供 caddy 只读挂载
+      - webdist:/srv
+    networks: [internal]
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    env_file: [.env]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - webdist:/srv:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on: [api, frontend]
+    networks: [internal]
+
+networks:
+  internal:
+    driver: bridge
+
+volumes:
+  webdist:
+  pgdata:
+  redisdata:
+  caddydata:
+  caddyconfig:

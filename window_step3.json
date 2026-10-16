@@ -1,0 +1,40 @@
+{
+ "device": "5bc371f6-411b-4190-9bdb-a3363d793512",
+ "place": {
+  "wid": null,
+  "placeWid": null,
+  "address": "菏泽职业学院9号楼",
+  "longitude": "115.4857593387725",
+  "latitude": "35.286599995552024",
+  "radius": 100,
+  "creatorUserWid": null,
+  "creatorUserId": null,
+  "creatorName": null,
+  "currentStatus": null,
+  "isShare": null
+ },
+ "policy": {
+  "code": "0",
+  "datas": {
+   "accessid": "HPUAX9XCPLECZ7RMD26U",
+   "dir": null,
+   "host": "https://hw-wecres-counselor.campusphere.net",
+   "policy": "eyJleHBpcmF0aW9uIjoiMjAyNi0xMC0xMVQxNDozMzozOS43MjFaIiwiY29uZGl0aW9ucyI6W3sieC1vYnMtYWNsIjogInB1YmxpYy1yZWFkIn0seyJidWNrZXQiOiJ3ZWNsb3VkLXJlcyJ9LFsic3RhcnRzLXdpdGgiLCAiJGtleSIsImNvdW5zZWxvci9hdHRlbmRhbmNlLzEwMjA0ODE1MTA2OTY1MDQvYXR0YWNobWVudC85YmM0ZmFiZjMzNmY0MDYzYTA0NjJmNDZlNmQzZWI4MCJdXX0=",
+   "signature": "nszHt390+HOyOVZSu6Ij4O93lgk=",
+   "fileName": "counselor/attendance/1020481510696504/attachment/9bc4fabf336f4063a0462f46e6d3eb80",
+   "ossType": 2,
+   "formData": {
+    "key": "counselor/attendance/1020481510696504/attachment/9bc4fabf336f4063a0462f46e6d3eb80",
+    "policy": "eyJleHBpcmF0aW9uIjoiMjAyNi0xMC0xMVQxNDozMzozOS43MjFaIiwiY29uZGl0aW9ucyI6W3sieC1vYnMtYWNsIjogInB1YmxpYy1yZWFkIn0seyJidWNrZXQiOiJ3ZWNsb3VkLXJlcyJ9LFsic3RhcnRzLXdpdGgiLCAiJGtleSIsImNvdW5zZWxvci9hdHRlbmRhbmNlLzEwMjA0ODE1MTA2OTY1MDQvYXR0YWNobWVudC85YmM0ZmFiZjMzNmY0MDYzYTA0NjJmNDZlNmQzZWI4MCJdXX0=",
+    "signature": "nszHt390+HOyOVZSu6Ij4O93lgk=",
+    "AccessKeyId": "HPUAX9XCPLECZ7RMD26U",
+    "x-obs-acl": "public-read"
+   }
+  },
+  "message": "SUCCESS"
+ },
+ "photo_url": "https://hw-wecres-counselor.campusphere.net/counselor/attendance/1020481510696504/attachment/9bc4fabf336f4063a0462f46e6d3eb80",
+ "scene": null,
+ "scene_name": null,
+ "images": []
+}

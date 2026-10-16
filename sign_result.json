@@ -1,0 +1,16 @@
+{
+ "body": {
+  "signInstanceWid": "153274",
+  "longitude": "115.4857593387725",
+  "latitude": "35.286599995552024",
+  "position": "菏泽职业学院9号楼",
+  "isMalposition": 0,
+  "abnormalReason": "",
+  "signPhotoUrl": "https://hw-wecres-counselor.campusphere.net/counselor/attendance/1020481510696504/attachment/30e719e79052452b80e1f20ffe71c1d8",
+  "ticket": "da1adf2e86a04f91be012cf6c26246cd",
+  "uaIsCpadaily": true,
+  "isNeedExtra": 0,
+  "extraFieldItems": []
+ },
+ "resp": "{\"code\":\"4\",\"message\":\"今日校园版本过低，请更新至最新版本！\",\"userId\":null,\"userName\":null}"
+}

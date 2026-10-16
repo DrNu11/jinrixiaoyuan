@@ -1,0 +1,33 @@
+{
+ "inst": "153407",
+ "wid": "200514650",
+ "place": {
+  "wid": null,
+  "placeWid": null,
+  "address": "菏泽职业学院9号楼",
+  "longitude": "115.4857593387725",
+  "latitude": "35.286599995552024",
+  "radius": 100,
+  "creatorUserWid": null,
+  "creatorUserId": null,
+  "creatorName": null,
+  "currentStatus": null,
+  "isShare": null
+ },
+ "photo": "https://hw-wecres-counselor.campusphere.net/counselor/attendance/1020481510696504/attachment/a93fa9aaeb2b4e0eb39838644b1223ce",
+ "device": "b62892b1-9dcd-42e1-8b6f-4a99684429e7",
+ "scene": "9fb1abcb23ba44e799bff08211fb5705",
+ "name": "葡萄",
+ "codes": [
+  "d96ab5d8a1ac4ada9a21172ce7fb594c",
+  "da8a9ac975e642ed893b84ba62c2dc0c",
+  "4cf4b89eaa0240d9bda6e035fed46096",
+  "08b2efd0883a403fb07ebac84e49b230",
+  "84bdcb6389be4a6fa689a58a5b5e98a8",
+  "c1a13c875bcc498fb6021281f70cc93c",
+  "eb8866cf97e1446d9bbf06a7a165beb1",
+  "2d6e587a70ef4d4fa80750948753a45c",
+  "28a1f4c65fba4e9eac9ddfcb35104022"
+ ],
+ "ts": 1791986626.323732
+}

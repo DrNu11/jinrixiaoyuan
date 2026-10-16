@@ -1,0 +1,60 @@
+{
+ "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 cpdaily/9.9.24 wisedu/9.9.24",
+ "attendance_headers": {
+  "getQAconfigration": {
+   "Host": "hezevc.campusphere.net",
+   "Accept": "application/json, text/plain, */*",
+   "Content-Type": "application/json;charset=utf-8",
+   "Origin": "https://hezevc.campusphere.net",
+   "Sec-Fetch-Site": "same-origin",
+   "Content-Length": "2",
+   "Sec-Fetch-Mode": "cors",
+   "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 cpdaily/9.9.24 wisedu/9.9.24",
+   "Referer": "https://hezevc.campusphere.net/wec-counselor-attendance-apps/student/mobileStudent/index.html?fromMessage=true&studentLocation=true&signWid=200514650&signInstanceWid=153274&v=1791902115",
+   "Sec-Fetch-Dest": "empty",
+   "X-Requested-With": "XMLHttpRequest",
+   "Accept-Language": "zh-CN,zh-Hans;q=0.9",
+   "Priority": "u=3, i",
+   "Accept-Encoding": "gzip, deflate, br, zstd",
+   "Cookie": "MOD_AUTH_CAS=ST-iap:1020481510696504:ST:28e28e7b-569c-4a76-b247-90c8620ecceb:20261008193139",
+   "Connection": "keep-alive"
+  },
+  "detailSignInstance": {
+   "Host": "hezevc.campusphere.net",
+   "Accept": "application/json, text/plain, */*",
+   "Content-Type": "application/json;charset=utf-8",
+   "Origin": "https://hezevc.campusphere.net",
+   "Sec-Fetch-Site": "same-origin",
+   "Content-Length": "50",
+   "Sec-Fetch-Mode": "cors",
+   "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 cpdaily/9.9.24 wisedu/9.9.24",
+   "Referer": "https://hezevc.campusphere.net/wec-counselor-attendance-apps/student/mobileStudent/index.html?fromMessage=true&studentLocation=true&signWid=200514650&signInstanceWid=153274&v=1791902115",
+   "Sec-Fetch-Dest": "empty",
+   "X-Requested-With": "XMLHttpRequest",
+   "Accept-Language": "zh-CN,zh-Hans;q=0.9",
+   "Priority": "u=3, i",
+   "Accept-Encoding": "gzip, deflate, br, zstd",
+   "Cookie": "MOD_AUTH_CAS=ST-iap:1020481510696504:ST:28e28e7b-569c-4a76-b247-90c8620ecceb:20261008193139",
+   "Connection": "keep-alive"
+  },
+  "getUnSeenQuestion": {
+   "Host": "hezevc.campusphere.net",
+   "Accept": "application/json, text/plain, */*",
+   "Content-Type": "application/json;charset=utf-8",
+   "Origin": "https://hezevc.campusphere.net",
+   "Sec-Fetch-Site": "same-origin",
+   "Content-Length": "38",
+   "Sec-Fetch-Mode": "cors",
+   "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 cpdaily/9.9.24 wisedu/9.9.24",
+   "Referer": "https://hezevc.campusphere.net/wec-counselor-attendance-apps/student/mobileStudent/index.html?fromMessage=true&studentLocation=true&signWid=200514650&signInstanceWid=153274&v=1791902115",
+   "Sec-Fetch-Dest": "empty",
+   "X-Requested-With": "XMLHttpRequest",
+   "Accept-Language": "zh-CN,zh-Hans;q=0.9",
+   "Priority": "u=3, i",
+   "Accept-Encoding": "gzip, deflate, br, zstd",
+   "Cookie": "MOD_AUTH_CAS=ST-iap:1020481510696504:ST:28e28e7b-569c-4a76-b247-90c8620ecceb:20261008193139",
+   "Connection": "keep-alive"
+  }
+ },
+ "photo": "https://wecres.campusphere.net/counselor/attendance/1020481510696504/attachment/53d9ab539579403ab7200154ad684bb8.png?AccessKeyId=HPUAX9XCPLECZ7RMD26U&Expires=1791902418&Signature=rFlu25vNTJJamjcCVE576"
+}

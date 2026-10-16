@@ -1,0 +1,13 @@
+__pycache__
+*/__pycache__
+.venv/
+.idea/
+.session_cookies.json
+qrcode_login.png
+
+# --- 备份用追加 ---
+node_modules/
+*/node_modules/
+.DS_Store
+*.pyc
+.mitm/
