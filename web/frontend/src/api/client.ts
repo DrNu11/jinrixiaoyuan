@@ -87,6 +87,10 @@ export const api = {
   task: (uid: string) => request<import('./types').TaskDetail>(`/api/v1/tasks/${uid}`),
   createTask: (body: { account_id: number; dry_run?: boolean; timeout_sec?: number; max_retries?: number }) =>
     request<import('./types').Task>('/api/v1/tasks', { method: 'POST', body: JSON.stringify(body) }),
+  /** 批量创建：给多个账号各建一条任务，逐账号独立成败 */
+  createTasksBatch: (body: { account_ids: number[]; dry_run?: boolean; timeout_sec?: number; max_retries?: number }) =>
+    request<import('./types').TaskBatchResult>('/api/v1/tasks/batch',
+      { method: 'POST', body: JSON.stringify(body) }),
   cancelTask: (uid: string) =>
     request<{ ok: boolean; message: string }>(`/api/v1/tasks/${uid}/cancel`, { method: 'POST' }),
   retryTask: (uid: string) =>

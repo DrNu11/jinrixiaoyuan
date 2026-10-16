@@ -78,6 +78,21 @@ export interface TaskList {
   page_size: number
 }
 
+/** 批量创建的单条结果。ok=false 时 task_uid 为空，message 说明原因。 */
+export interface TaskBatchItem {
+  account_id: number
+  account_label: string
+  ok: boolean
+  task_uid: string
+  message: string
+}
+
+export interface TaskBatchResult {
+  items: TaskBatchItem[]
+  created: number
+  failed: number
+}
+
 export interface Dashboard {
   worker_alive: boolean
   db_ok: boolean

@@ -87,6 +87,29 @@ class TaskCreate(BaseModel):
         return v.strip() if isinstance(v, str) else v
 
 
+class TaskBatchCreate(BaseModel):
+    """批量创建：给多个账号各建一条任务。"""
+    account_ids: list[int] = Field(min_length=1, max_length=50)
+    dry_run: bool = False
+    timeout_sec: int | None = Field(default=None, ge=10, le=1800)
+    max_retries: int | None = Field(default=None, ge=0, le=5)
+
+
+class TaskBatchItem(BaseModel):
+    """批量创建的单条结果。failed 时 task_uid 为空。"""
+    account_id: int
+    account_label: str = ""
+    ok: bool
+    task_uid: str = ""
+    message: str = ""
+
+
+class TaskBatchOut(BaseModel):
+    items: list[TaskBatchItem]
+    created: int
+    failed: int
+
+
 class TaskOut(BaseModel):
     id: int
     task_uid: str

@@ -13,8 +13,8 @@ from ..db import get_session
 from ..deps import csrf_protect, current_admin
 from ..models import Account, Admin, Task, TaskLog
 from ..runner import queue as q
-from ..schemas import (OkResponse, TaskCreate, TaskDetailOut, TaskListOut, TaskLogOut,
-                       TaskOut)
+from ..schemas import (OkResponse, TaskBatchCreate, TaskBatchItem, TaskBatchOut,
+                       TaskCreate, TaskDetailOut, TaskListOut, TaskLogOut, TaskOut)
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"],
                    dependencies=[Depends(csrf_protect)])
@@ -73,52 +73,66 @@ async def list_tasks(
                        total=total, page=page, page_size=page_size)
 
 
-@router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
-async def create_task(payload: TaskCreate, request: Request,
-                      session: AsyncSession = Depends(get_session),
-                      admin: Admin = Depends(current_admin)):
-    """创建任务并入队。同账号同日期同幂等键只允许一条，重复提交返回已有任务。"""
-    acc = await session.get(Account, payload.account_id)
+async def _create_one(session: AsyncSession, account_id: int, dry_run: bool,
+                      timeout_sec: int | None, max_retries: int | None,
+                      idempotency_key: str | None = None):
+    """建一条任务（不 commit、不入队）。返回 (task, acc, err)；err 非空表示失败。
+
+    幂等：同账号 + 同业务日 + 同键只允许一条，命中已有记录时原样返回（算成功）。
+    """
+    acc = await session.get(Account, account_id)
     if not acc:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "账号不存在")
+        return None, None, f"账号 {account_id} 不存在"
     if not acc.enabled:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "账号已停用")
+        return None, acc, f"账号「{acc.label}」已停用"
 
     biz = date.today().isoformat()
-    # 演练与真实提交是两回事：演练不得占用当天真实签到的幂等键
-    idem = payload.idempotency_key or (f"{biz}-dry" if payload.dry_run else biz)
+    idem = idempotency_key or (f"{biz}-dry" if dry_run else biz)
 
-    # 幂等：同账号 + 同业务日 + 同键，只允许一条任务（不论状态）
-    # 失败的任务由「重试」生成新记录（键带 -rN 后缀），而不是重复创建
-    existing = (await session.execute(select(Task).where(
-        Task.account_id == acc.id, Task.task_type == "attendance",
-        Task.biz_date == biz, Task.idempotency_key == idem))).scalars().first()
+    def _find():
+        return select(Task).where(
+            Task.account_id == acc.id, Task.task_type == "attendance",
+            Task.biz_date == biz, Task.idempotency_key == idem)
+
+    existing = (await session.execute(_find())).scalars().first()
     if existing:
-        return _to_out(existing, acc.label)
+        return existing, acc, ""
 
     import json
     task = Task(
         task_uid=str(uuid.uuid4()), account_id=acc.id, task_type="attendance",
-        status="pending", dry_run=payload.dry_run,
+        status="pending", dry_run=dry_run,
         params_summary=json.dumps({
             "label": acc.label, "fence": acc.fence_address,
-            "dry_run": payload.dry_run, "photo": acc.photo_path,
+            "dry_run": dry_run, "photo": acc.photo_path,
         }, ensure_ascii=False),
-        timeout_sec=payload.timeout_sec or _s.default_timeout,
-        max_retries=payload.max_retries if payload.max_retries is not None else _s.default_retries,
+        timeout_sec=timeout_sec or _s.default_timeout,
+        max_retries=max_retries if max_retries is not None else _s.default_retries,
         idempotency_key=idem, biz_date=biz)
     session.add(task)
     try:
         await session.flush()
     except IntegrityError:
-        # 并发重复提交：回滚后返回已存在的那条
+        # 并发重复提交：回滚后取已存在的那条
         await session.rollback()
-        dup = (await session.execute(select(Task).where(
-            Task.account_id == acc.id, Task.task_type == "attendance",
-            Task.biz_date == biz, Task.idempotency_key == idem))).scalars().first()
+        dup = (await session.execute(_find())).scalars().first()
         if dup:
-            return _to_out(dup, acc.label)
+            return dup, acc, ""
         raise
+    return task, acc, ""
+
+
+@router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED)
+async def create_task(payload: TaskCreate, request: Request,
+                      session: AsyncSession = Depends(get_session),
+                      admin: Admin = Depends(current_admin)):
+    """创建任务并入队。同账号同日期同幂等键只允许一条，重复提交返回已有任务。"""
+    task, acc, err = await _create_one(session, payload.account_id, payload.dry_run,
+                                       payload.timeout_sec, payload.max_retries,
+                                       payload.idempotency_key)
+    if err:
+        raise HTTPException(status.HTTP_404_NOT_FOUND if acc is None
+                            else status.HTTP_400_BAD_REQUEST, err)
     await audit.record(session, actor=admin.username, action="task_create",
                        target=task.task_uid, detail=f"账号 {acc.id} dry_run={payload.dry_run}",
                        ip=request.client.host if request.client else "")
@@ -126,6 +140,40 @@ async def create_task(payload: TaskCreate, request: Request,
 
     await q.enqueue(task.task_uid)
     return _to_out(task, acc.label)
+
+
+@router.post("/batch", response_model=TaskBatchOut, status_code=status.HTTP_201_CREATED)
+async def create_tasks_batch(payload: TaskBatchCreate, request: Request,
+                             session: AsyncSession = Depends(get_session),
+                             admin: Admin = Depends(current_admin)):
+    """批量创建：给多个账号各建一条任务并入队。逐账号独立成败，互不影响。"""
+    items: list[TaskBatchItem] = []
+    for aid in payload.account_ids:
+        try:
+            task, acc, err = await _create_one(session, aid, payload.dry_run,
+                                               payload.timeout_sec, payload.max_retries)
+        except Exception as e:                       # 单账号异常不拖垮整批
+            await session.rollback()
+            items.append(TaskBatchItem(account_id=aid, ok=False,
+                                       message=f"创建异常：{str(e)[:120]}"))
+            continue
+        if err:
+            items.append(TaskBatchItem(account_id=aid,
+                                       account_label=acc.label if acc else "",
+                                       ok=False, message=err))
+        else:
+            items.append(TaskBatchItem(account_id=aid, account_label=acc.label,
+                                       ok=True, task_uid=task.task_uid))
+    await audit.record(session, actor=admin.username, action="task_create_batch",
+                       target=",".join(str(i) for i in payload.account_ids),
+                       detail=f"批量 {len(payload.account_ids)} 账号 dry_run={payload.dry_run}",
+                       ip=request.client.host if request.client else "")
+    await session.commit()
+    for it in items:
+        if it.ok:
+            await q.enqueue(it.task_uid)
+    created = sum(1 for i in items if i.ok)
+    return TaskBatchOut(items=items, created=created, failed=len(items) - created)
 
 
 @router.get("/{task_uid}", response_model=TaskDetailOut)
