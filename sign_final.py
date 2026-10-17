@@ -53,7 +53,7 @@ def upload_photo(c, path='myphoto.jpg'):
 
 CAP_STATE='.captcha_state.json'
 
-def _cap_create(c, dev, uid):
+def _cap_create(c, dev, uid, sheet_path=None):
     """建一次场景验证码：下 9 图、拼图，返回 (result, codes)。"""
     r=c.s.post(c.base+'/captcha-open-api/v1/captcha/create/scenesImage',
         headers={'X-Requested-With':'XMLHttpRequest','deviceId':dev},
@@ -70,7 +70,8 @@ def _cap_create(c, dev, uid):
         im=ImageOps.autocontrast(Image.open('cap/%d.jpg'%i).convert('RGB').resize((T,T),Image.NEAREST),cutoff=0)
         x,y=(i%3)*(T+4),(i//3)*(T+4); sh.paste(im,(x,y))
         dr.rectangle([x,y,x+76,y+60],fill=(255,235,0)); dr.text((x+22,y+18),str(i),fill=(0,0,0))
-    sh.save('cap/answer_sheet.jpg',quality=92,optimize=True)
+    out = sheet_path or 'cap/answer_sheet.jpg'
+    sh.save(out,quality=92,optimize=True)
     return res, codes
 
 def _cap_validate(c, dev, uid, scene, codes, idx):
@@ -82,14 +83,64 @@ def _cap_validate(c, dev, uid, scene, codes, idx):
     print('  validate ->',json.dumps(j,ensure_ascii=False)[:120])
     return j.get('result') if j.get('code')==200 else ''
 
-def solve_captcha(c, dev, uid=None):
-    """按需解验证码，三种模式：
+def _cap_web_paths(task):
+    """Web 交互模式的文件约定（按任务隔离，避免并发任务互相踩）。"""
+    return ('cap/sheet_%s.jpg'%task, '.captcha_state_%s.json'%task,
+            '.captcha_answer_%s.json'%task)
 
-    - CPD_TILES="1 3 4" + 已有状态 → 复用保存的挑战直接验证（两段式第二段）
-    - CPD_PREP=1 → 只建挑战、存状态、出图，返回 'PREP'（第一段）
+def _solve_captcha_web(c, dev, uid, task):
+    """Web 交互模式：出图 → 打印 [CAPTCHA] 标记 → 轮询答案文件 → 验证。
+
+    API 收到用户提交的格子号后写答案文件，本进程轮询到即继续。
+    答案里 tiles 为空 = 用户放弃。
+    """
+    sheet, st_path, ans_path = _cap_web_paths(task)
+    wait_sec = int(os.environ.get('CPD_CAPTCHA_WAIT_SEC') or 150)
+
+    # 已经出过图并等到答案 → 直接验证
+    if os.path.exists(ans_path) and os.path.exists(st_path):
+        ans = json.load(open(ans_path)); st = json.load(open(st_path))
+        os.remove(ans_path)
+        idx = [int(x) for x in str(ans.get('tiles','')).replace(',',' ').split() if x.strip().isdigit()]
+        if not idx:
+            print('  ❌ 未收到有效格子号（用户放弃或超时）'); return ''
+        print('  收到格子号: %s'%idx)
+        return _cap_validate(c, st['device'], uid, st['scene'], st['codes'], idx)
+
+    res, codes = _cap_create(c, dev, uid, sheet_path=sheet)
+    json.dump({'device':dev,'scene':res.get('code'),'codes':codes,
+               'name':res.get('name'),'ts':time.time()},
+              open(st_path,'w'),ensure_ascii=False)
+    # 这一行是给 Worker 的结构化信号：它会把 current_step 设成「等待验证码」并推给前端
+    print('[CAPTCHA] %s'%res.get('name'))
+    print('  目标=【%s】 拼图已生成，等待网页提交格子号…（最多 %d 秒）'%(res.get('name'),wait_sec))
+    deadline = time.time() + wait_sec
+    while time.time() < deadline:
+        if os.path.exists(ans_path):
+            ans = json.load(open(ans_path)); os.remove(ans_path)
+            idx = [int(x) for x in str(ans.get('tiles','')).replace(',',' ').split() if x.strip().isdigit()]
+            if not idx:
+                print('  ❌ 未收到有效格子号'); return ''
+            print('  收到格子号: %s'%idx)
+            return _cap_validate(c, st['device'] if False else dev, uid,
+                                 res.get('code'), codes, idx)
+        time.sleep(2)
+    print('  ❌ 等待验证码超时（%d 秒）'%wait_sec)
+    return ''
+
+def solve_captcha(c, dev, uid=None):
+    """按需解验证码，四种模式：
+
+    - CPD_TASK_UID 已设（Web 控制台）→ 出图 + 等网页提交格子号
+    - CPD_TILES="1 3 4" + 已有状态 → 复用保存的挑战直接验证（CLI 两段式第二段）
+    - CPD_PREP=1 → 只建挑战、存状态、出图，返回 'PREP'（CLI 第一段）
     - 否则交互式：出图 → 等 stdin 报格子号
     """
     uid=uid or UID
+    task=os.environ.get('CPD_TASK_UID','').strip()
+    if task:
+        return _solve_captcha_web(c, dev, uid, task)
+
     tiles=os.environ.get('CPD_TILES','').strip()
     if tiles and os.path.exists(CAP_STATE):
         st=json.load(open(CAP_STATE))
@@ -109,7 +160,7 @@ def solve_captcha(c, dev, uid=None):
         return 'PREP'
     # Web 控制台是无头子进程，没有 stdin；这里给明确指引而不是抛 EOF 异常
     if not sys.stdin.isatty():
-        print('  ❌ 该账号被服务端要求验证码，但当前是非交互环境（Web 控制台）')
+        print('  ❌ 该账号被服务端要求验证码，但当前是非交互环境')
         print('     拼图已生成，请改用命令行两段式：CPD_PREP=1 出图 → CPD_TILES="1 3" 续跑')
         return ''
     os.system('open cap/answer_sheet.jpg')

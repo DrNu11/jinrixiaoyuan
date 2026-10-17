@@ -154,6 +154,76 @@ async def test_batch_rejects_empty_list():
 
 
 @pytest.mark.anyio
+async def test_captcha_answer_roundtrip(monkeypatch, tmp_path):
+    """验证码：GET 无图应 404；POST 应把格子号写成脚本能读到的答案文件。"""
+    import json as _json
+    import os as _os
+
+    from app.models import Account, Admin, Task
+    from app.db import SessionLocal
+    from app.security import hash_password, encrypt_secret
+    from app.routers import tasks as tasks_mod
+
+    # 把仓库根指向临时目录，避免污染真实 cap/
+    monkeypatch.setattr(tasks_mod, "REPO_ROOT", str(tmp_path))
+    (_os.path.join(str(tmp_path), "cap") and
+     _os.makedirs(_os.path.join(str(tmp_path), "cap"), exist_ok=True))
+
+    async with SessionLocal() as s:
+        s.add(Admin(username="capadmin", password_hash=hash_password("pw123456")))
+        acc = Account(label="cap", student_id="4001", password_enc=encrypt_secret("p"))
+        s.add(acc)
+        await s.flush()
+        t = Task(task_uid="cap-uid-1", account_id=acc.id, status="running",
+                 idempotency_key="k", biz_date="2026-01-01")
+        s.add(t)
+        await s.commit()
+
+    async with await _client() as c:
+        r = await c.post("/api/v1/auth/login",
+                         json={"username": "capadmin", "password": "pw123456"})
+        assert r.status_code == 200, r.text
+        h = {"X-CSRF-Token": c.cookies.get("cpd_csrf") or ""}
+
+        # 尚未出图 → 404（前端据此判断"没有待解验证码"）
+        r = await c.get("/api/v1/tasks/cap-uid-1/captcha")
+        assert r.status_code == 404
+
+        # 出图后 → 200 且是图片
+        sheet, ans = tasks_mod._captcha_paths("cap-uid-1")
+        with open(sheet, "wb") as fh:
+            fh.write(b"\xff\xd8\xff\xe0" + b"0" * 100)      # 最小 JPEG 头
+        r = await c.get("/api/v1/tasks/cap-uid-1/captcha")
+        assert r.status_code == 200
+        assert r.headers["content-type"].startswith("image/")
+        assert "no-store" in r.headers.get("cache-control", "")
+
+        # 提交格子号 → 答案文件落到脚本约定的路径
+        r = await c.post("/api/v1/tasks/cap-uid-1/captcha",
+                         json={"tiles": "1 3 4"}, headers=h)
+        assert r.status_code == 200, r.text
+        assert _os.path.isfile(ans)
+        assert _json.load(open(ans))["tiles"] == "1 3 4"
+
+        # 空串 = 放弃，同样要落盘（脚本读到空就尽快失败退出）
+        r = await c.post("/api/v1/tasks/cap-uid-1/captcha",
+                         json={"tiles": ""}, headers=h)
+        assert r.status_code == 200
+        assert _json.load(open(ans))["tiles"] == ""
+
+        # 终态任务不接受验证码
+        from sqlalchemy import select as _select
+        async with SessionLocal() as s:
+            t = (await s.execute(_select(Task).where(
+                Task.task_uid == "cap-uid-1"))).scalar_one()
+            t.status = "failed"
+            await s.commit()
+        r = await c.post("/api/v1/tasks/cap-uid-1/captcha",
+                         json={"tiles": "1"}, headers=h)
+        assert r.status_code == 400
+
+
+@pytest.mark.anyio
 async def test_validation_error_shape():
     """输入校验失败返回统一错误结构。"""
     async with await _client() as c:

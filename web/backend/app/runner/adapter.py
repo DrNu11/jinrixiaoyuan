@@ -23,6 +23,8 @@ VENV_PY = os.path.join(REPO_ROOT, ".venv", "bin", "python")
 
 # 步骤行：`[3] 围栏=...`
 _STEP_RE = re.compile(r"^\[(\d+)\]\s*(.+)$")
+# 验证码信号：`[CAPTCHA] 苹果` —— 脚本出图后等网页提交格子号
+_CAPTCHA_RE = re.compile(r"^\[CAPTCHA\]\s*(.+)$")
 # 链式异常的连接行（Python 3 会插入这些行把多段 traceback 串起来）
 _CHAIN_RE = re.compile(r"^(During handling of the above exception|The above exception was the direct cause)")
 
@@ -56,12 +58,14 @@ def _classify(line: str) -> tuple[str, str]:
 async def run_sign(*, student_id: str, password: str, dry_run: bool = False,
                    timeout: int = 180, position: str = "", longitude: str = "",
                    latitude: str = "", photo: str = "", device_id: str = "",
-                   label: str = "", should_cancel=None) -> AsyncIterator[dict]:
+                   label: str = "", task_uid: str = "",
+                   should_cancel=None) -> AsyncIterator[dict]:
     """执行 sign_final.py，逐行产出事件。
 
     产出的事件形如：
       {"type": "log",   "level": "info", "message": "登录 OK"}
       {"type": "step",  "step": "登录 OK"}
+      {"type": "captcha", "target": "苹果"}      # 需要人工识图，前端弹面板
       {"type": "done",  "ok": true, "exit_code": 0, "error_code": "", "error_message": ""}
 
     should_cancel: 可选的无参可调用对象，返回 True 时终止子进程。
@@ -81,6 +85,9 @@ async def run_sign(*, student_id: str, password: str, dry_run: bool = False,
         env["CPD_PHOTO"] = photo
     if device_id:
         env["CPD_DEVICE_ID"] = device_id
+    # 传 task_uid → 脚本走 Web 交互式验证码（出图后等网页提交格子号）
+    if task_uid:
+        env["CPD_TASK_UID"] = task_uid
     # 位置可由账号配置覆盖（真机发的是反地理编码地址，不是围栏名）
     if position:
         env["CPD_POSITION"] = position
@@ -167,6 +174,10 @@ async def run_sign(*, student_id: str, password: str, dry_run: bool = False,
                 yield {"type": "log", "level": "error", "message": redact(pending)}
                 pending = ""
 
+            mc = _CAPTCHA_RE.match(line)
+            if mc:
+                yield {"type": "captcha", "target": redact(mc.group(1))}
+                continue
             m = _STEP_RE.match(line)
             if m:
                 last_step = m.group(2)

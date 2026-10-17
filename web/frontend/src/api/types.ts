@@ -120,5 +120,6 @@ export type TaskEvent =
   | { type: 'snapshot'; status: TaskStatus; step: string; error_code: string; error_message: string }
   | { type: 'status'; status: TaskStatus; step: string; ts: string }
   | { type: 'step'; step: string }
+  | { type: 'captcha'; target: string; step: string }
   | { type: 'log'; seq: number; level: 'info' | 'warn' | 'error'; message: string }
   | { type: 'done'; status: TaskStatus; ok: boolean; error_code: string; error_message: string; duration_ms: number; ts: string }

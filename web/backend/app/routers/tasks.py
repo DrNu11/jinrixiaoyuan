@@ -1,8 +1,11 @@
 """任务路由：创建、查询、取消、重试。API 只入队，不执行。"""
+import json
+import os
 import uuid
 from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,12 +16,23 @@ from ..db import get_session
 from ..deps import csrf_protect, current_admin
 from ..models import Account, Admin, Task, TaskLog
 from ..runner import queue as q
-from ..schemas import (OkResponse, TaskBatchCreate, TaskBatchItem, TaskBatchOut,
-                       TaskCreate, TaskDetailOut, TaskListOut, TaskLogOut, TaskOut)
+from ..schemas import (CaptchaAnswer, OkResponse, TaskBatchCreate, TaskBatchItem,
+                       TaskBatchOut, TaskCreate, TaskDetailOut, TaskListOut,
+                       TaskLogOut, TaskOut)
 
 router = APIRouter(prefix="/api/v1/tasks", tags=["tasks"],
                    dependencies=[Depends(csrf_protect)])
 _s = get_settings()
+
+# 与 Worker 子进程共享的仓库根：脚本 cwd 即仓库根，验证码文件按此路径读写
+REPO_ROOT = os.environ.get("REPO_ROOT") or os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
+
+
+def _captcha_paths(task_uid: str) -> tuple[str, str]:
+    """(拼图路径, 答案路径)。与 sign_final.py 的 _cap_web_paths 必须一致。"""
+    return (os.path.join(REPO_ROOT, "cap", f"sheet_{task_uid}.jpg"),
+            os.path.join(REPO_ROOT, f".captcha_answer_{task_uid}.json"))
 
 
 def _to_out(t: Task, label: str = "") -> TaskOut:
@@ -249,3 +263,48 @@ async def retry_task(task_uid: str, request: Request,
     await session.commit()
     await q.enqueue(task.task_uid)
     return _to_out(task, acc.label)
+
+
+@router.get("/{task_uid}/captcha")
+async def get_captcha(task_uid: str, _: Admin = Depends(current_admin)):
+    """取该任务的验证码拼图。
+
+    脚本出图后落在 cap/sheet_<uid>.jpg；文件不存在 = 当前不需要验证码。
+    前端用 404 判断"没有待解验证码"，故这里不抛异常。
+    """
+    sheet, _ans = _captcha_paths(task_uid)
+    if not os.path.isfile(sheet):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "当前没有待解的验证码")
+    # 加 no-store：每次重出图文件名相同，避免浏览器拿旧图
+    return FileResponse(sheet, media_type="image/jpeg",
+                        headers={"Cache-Control": "no-store"})
+
+
+@router.post("/{task_uid}/captcha", response_model=OkResponse)
+async def submit_captcha(task_uid: str, payload: CaptchaAnswer, request: Request,
+                         session: AsyncSession = Depends(get_session),
+                         admin: Admin = Depends(current_admin)):
+    """提交验证码格子号（如 "1 3 4"）。空串表示放弃，Worker 会尽快失败退出。
+
+    实现方式是写一个答案文件，脚本每 2 秒轮询它。跨进程通信用文件而非 Redis，
+    是为了让 sign_final.py 保持零外部依赖（命令行也能单独跑）。
+    """
+    t = (await session.execute(
+        select(Task).where(Task.task_uid == task_uid))).scalar_one_or_none()
+    if not t:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "任务不存在")
+    if t.status not in ("pending", "running"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"任务已是终态（{t.status}）")
+
+    _sheet, ans = _captcha_paths(task_uid)
+    try:
+        with open(ans, "w") as fh:
+            json.dump({"tiles": (payload.tiles or "").strip()}, fh)
+    except OSError as exc:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR,
+                            f"写入验证码答案失败：{exc}")
+    await audit.record(session, actor=admin.username, action="captcha_submit",
+                       target=task_uid, detail=f"tiles={payload.tiles!r}",
+                       ip=request.client.host if request.client else "")
+    await session.commit()
+    return OkResponse(message="已提交，等待验证" if payload.tiles.strip() else "已放弃")

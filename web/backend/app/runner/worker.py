@@ -116,8 +116,15 @@ async def execute(task_uid: str) -> None:
                                  dry_run=dry, timeout=timeout,
                                  position=fence, longitude=lon, latitude=lat,
                                  photo=photo, device_id=dev, label=label,
+                                 task_uid=task_uid,
                                  should_cancel=lambda: cancelled_flag["v"] or _stopping):
-            if ev["type"] == "step":
+            if ev["type"] == "captcha":
+                # 脚本已出图并在等网页提交格子号；把目标名推到前端弹面板
+                step = "等待验证码：%s" % ev["target"]
+                await _set_status(task_id, current_step=step)
+                await q.publish_log(task_uid, {"type": "captcha", "target": ev["target"],
+                                               "step": step})
+            elif ev["type"] == "step":
                 step = ev["step"]
                 await _set_status(task_id, current_step=step)
                 await q.publish_log(task_uid, {"type": "step", "step": step})

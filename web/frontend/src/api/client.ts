@@ -95,6 +95,10 @@ export const api = {
     request<{ ok: boolean; message: string }>(`/api/v1/tasks/${uid}/cancel`, { method: 'POST' }),
   retryTask: (uid: string) =>
     request<import('./types').Task>(`/api/v1/tasks/${uid}/retry`, { method: 'POST' }),
+  /** 提交验证码格子号（如 "1 3 4"）。空串表示放弃。 */
+  submitCaptcha: (uid: string, tiles: string) =>
+    request<{ ok: boolean; message: string }>(`/api/v1/tasks/${uid}/captcha`,
+      { method: 'POST', body: JSON.stringify({ tiles }) }),
 
   // ---- 设置
   settings: () => request<import('./types').AppSettings>('/api/v1/settings'),

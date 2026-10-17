@@ -110,6 +110,11 @@ class TaskBatchOut(BaseModel):
     failed: int
 
 
+class CaptchaAnswer(BaseModel):
+    """网页提交的验证码格子号。空串表示放弃（让 Worker 尽快失败退出）。"""
+    tiles: str = Field(default="", max_length=64)
+
+
 class TaskOut(BaseModel):
     id: int
     task_uid: str

@@ -9,11 +9,13 @@ interface StreamState {
   done: boolean
   errorMessage: string
   durationMs: number | null
+  /** 待解验证码的目标名（如「苹果」）；空串表示当前没有待解验证码 */
+  captchaTarget: string
 }
 
 const INITIAL: StreamState = {
   status: null, step: '', logs: [], connected: false, done: false,
-  errorMessage: '', durationMs: null,
+  errorMessage: '', durationMs: null, captchaTarget: '',
 }
 
 /**
@@ -61,6 +63,10 @@ export function useTaskStream(taskUid: string | undefined) {
           setState((s) => ({ ...s, status: payload.status, step: payload.step }))
           return
         }
+        if (payload.type === 'captcha') {
+          setState((s) => ({ ...s, step: payload.step, captchaTarget: payload.target }))
+          return
+        }
         if (payload.type === 'step') {
           setState((s) => ({ ...s, step: payload.step }))
           return
@@ -77,7 +83,8 @@ export function useTaskStream(taskUid: string | undefined) {
         if (payload.type === 'done') {
           setState((s) => ({ ...s, status: payload.status, done: true,
                              errorMessage: payload.error_message || '',
-                             durationMs: payload.duration_ms ?? null }))
+                             durationMs: payload.duration_ms ?? null,
+                             captchaTarget: '' }))
           es.close()
         }
       }
