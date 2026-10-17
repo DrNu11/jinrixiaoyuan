@@ -55,7 +55,8 @@ def _classify(line: str) -> tuple[str, str]:
 
 async def run_sign(*, student_id: str, password: str, dry_run: bool = False,
                    timeout: int = 180, position: str = "", longitude: str = "",
-                   latitude: str = "", should_cancel=None) -> AsyncIterator[dict]:
+                   latitude: str = "", photo: str = "", device_id: str = "",
+                   label: str = "", should_cancel=None) -> AsyncIterator[dict]:
     """执行 sign_final.py，逐行产出事件。
 
     产出的事件形如：
@@ -73,6 +74,13 @@ async def run_sign(*, student_id: str, password: str, dry_run: bool = False,
     env = dict(os.environ)
     env["CPD_USER"] = student_id
     env["CPD_PASS"] = password          # 只走环境变量，不落盘
+    # 这些环境变量会让脚本只签这一个账号（优先于 accounts.json）
+    if label:
+        env["CPD_LABEL"] = label
+    if photo:
+        env["CPD_PHOTO"] = photo
+    if device_id:
+        env["CPD_DEVICE_ID"] = device_id
     # 位置可由账号配置覆盖（真机发的是反地理编码地址，不是围栏名）
     if position:
         env["CPD_POSITION"] = position

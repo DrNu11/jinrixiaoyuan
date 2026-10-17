@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ClipboardPaste, ImageUp, Pencil, Plug, Plus, Trash2, Wand2 } from 'lucide-react'
+import { ClipboardPaste, ImageUp, Pencil, Play, Plug, Plus, Trash2, Wand2 } from 'lucide-react'
 import { api, ApiError } from '../api/client'
 import { useToast } from '../components/Toast'
 import type { Account, AccountCreate } from '../api/types'
@@ -40,6 +41,7 @@ export function Accounts() {
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const nav = useNavigate()
   const qc = useQueryClient()
   const toast = useToast()
 
@@ -126,6 +128,19 @@ export function Accounts() {
     onError: (e) => toast('error', e instanceof ApiError ? e.message : '测试失败'),
   })
 
+  /** 立即给该账号签到：建任务 → 跳详情看实时日志。同一天重复点会被幂等拦截。 */
+  const signNow = useMutation({
+    mutationFn: (id: number) => api.createTask({ account_id: id }),
+    onSuccess: (task, id) => {
+      qc.invalidateQueries({ queryKey: ['tasks'] })
+      qc.invalidateQueries({ queryKey: ['dashboard'] })
+      const label = rows.find((r) => r.id === id)?.label ?? ''
+      toast('success', `「${label}」签到任务已创建`)
+      nav(`/tasks/${task.task_uid}`)
+    },
+    onError: (e) => toast('error', e instanceof ApiError ? e.message : '签到失败'),
+  })
+
   const startEdit = (a: Account) => {
     setEditing(a)
     setForm({ ...EMPTY, label: a.label, tenant_id: a.tenant_id,
@@ -170,6 +185,13 @@ export function Accounts() {
                       </span>
                     </td>
                     <td style={{ whiteSpace: 'nowrap' }}>
+                      <button className="btn btn-primary btn-sm" title="立即签到"
+                              style={{ marginRight: 6 }}
+                              onClick={() => signNow.mutate(a.id)}
+                              disabled={!a.enabled || signNow.isPending}>
+                        <Play size={13} />
+                        {signNow.isPending && signNow.variables === a.id ? '签到中…' : '立即签到'}
+                      </button>
                       <button className="btn btn-ghost btn-sm" title="连接测试"
                               onClick={() => test.mutate(a.id)} disabled={test.isPending}>
                         <Plug size={13} />

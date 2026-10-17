@@ -70,6 +70,11 @@ def solve_captcha(c, dev, uid=None):
         dr.rectangle([x,y,x+64,y+52],fill=(255,235,0)); dr.text((x+18,y+14),str(i),fill=(0,0,0))
     sh.save('cap/answer_sheet.jpg',quality=88,optimize=True)
     print('  目标=【%s】 图=%s/cap/answer_sheet.jpg'%(res.get('name'),os.getcwd()))
+    # Web 控制台是无头子进程，没有 stdin；这里给明确指引而不是抛 EOF 异常
+    if not sys.stdin.isatty():
+        print('  ❌ 该账号被服务端要求验证码，但当前是非交互环境（Web 控制台）')
+        print('     拼图已生成，请改用命令行人工签到：.venv/bin/python sign_final.py')
+        return ''
     os.system('open cap/answer_sheet.jpg')
     raw=input('  格子号: ').strip()
     idx=[int(x) for x in raw.replace(',',' ').split() if x.strip().isdigit()]
@@ -83,8 +88,11 @@ def solve_captcha(c, dev, uid=None):
 
 FENCE='菏泽职业学院9号楼'
 
-def sign_one(acc, dry=False):
+def sign_one(acc, dry=False, numbered=False):
     """给单个账号签到。acc: {user,password,photo,device_id?,label?,position?,lon?,lat?}
+
+    numbered=True 时按 `[N] 消息` 输出（Web 适配器按这个格式解析当前步骤）；
+    否则输出 `  [别名] 消息`（批量模式更好读）。
 
     返回 {'ok':bool,'step':str,'error':str?,'detail':str?}
     """
@@ -92,7 +100,13 @@ def sign_one(acc, dry=False):
     uid=acc.get('uid') or user
     dev=acc.get('device_id') or DEVICE_ID
     photo_path=acc.get('photo') or 'myphoto.jpg'
-    P=lambda *a: print('  [%s] '%tag + ' '.join(str(x) for x in a))
+    _n=[0]
+    def P(*a):
+        msg=' '.join(str(x) for x in a)
+        if numbered:
+            _n[0]+=1; print('[%d] %s'%(_n[0], msg))
+        else:
+            print('  [%s] %s'%(tag, msg))
 
     c=Cpdaily()
     if not c.login(user, acc['password']):
@@ -125,6 +139,11 @@ def sign_one(acc, dry=False):
     need=bool(cv.get('validation'))
     P('checkValidation -> 需要验证码=%s'%need)
     ticket=solve_captcha(c,str(uuid.uuid4()),uid) if need else ''
+    if need and not ticket:
+        P('❌ 该账号被服务端要求验证码，需人工识图')
+        P('   请用命令行跑：.venv/bin/python sign_final.py')
+        return {'ok':False,'step':'captcha',
+                'error':'该账号被服务端要求验证码，需人工识图（用命令行跑 sign_final.py）'}
 
     form={'longitude':float(p['longitude']),'latitude':float(p['latitude']),
           'isMalposition':0,'abnormalReason':'','signPhotoUrl':photo,
@@ -152,20 +171,38 @@ def sign_one(acc, dry=False):
     return {'ok':ok,'step':'submit','detail':txt}
 
 def load_accounts():
-    """从 accounts.json 读账号表；缺省回落到环境变量单账号。"""
+    """账号来源，优先级从高到低：
+
+    1. 环境变量 CPD_USER/CPD_PASS —— Web 适配器走这条，一次只签一个账号
+    2. accounts.json —— CLI 批量模式
+
+    环境变量必须优先：适配器按账号逐条传参，若被 accounts.json 盖掉，
+    点「立即签到」会变成给所有人签到。
+    """
+    if os.environ.get('CPD_USER') and os.environ.get('CPD_PASS'):
+        return [{
+            'label': os.environ.get('CPD_LABEL') or os.environ['CPD_USER'],
+            'user': os.environ['CPD_USER'],
+            'password': os.environ['CPD_PASS'],
+            'photo': os.environ.get('CPD_PHOTO') or 'myphoto.jpg',
+            'device_id': os.environ.get('CPD_DEVICE_ID') or None,
+            'position': os.environ.get('CPD_POSITION') or None,
+            'lon': os.environ.get('CPD_LON') or None,
+            'lat': os.environ.get('CPD_LAT') or None,
+        }]
     if os.path.exists('accounts.json'):
-        return json.load(open('accounts.json',encoding='utf-8'))
-    return [{'label':'default','user':os.environ['CPD_USER'],'password':os.environ['CPD_PASS'],
-             'photo':os.environ.get('CPD_PHOTO','myphoto.jpg')}]
+        return json.load(open('accounts.json', encoding='utf-8'))
+    raise SystemExit('未提供账号：设 CPD_USER/CPD_PASS，或创建 accounts.json')
 
 def run(dry=False):
     accs=load_accounts()
+    single=len(accs)==1          # 单账号时输出 [N] 行，Web 适配器按这个格式解析步骤
     print('=== 批量签到：%d 个账号 ==='%len(accs))
     res=[]
     for i,a in enumerate(accs,1):
         print('\n--- [%d/%d] %s ---'%(i,len(accs),a.get('label') or a.get('user')))
         try:
-            r=sign_one(a,dry=dry)
+            r=sign_one(a,dry=dry,numbered=single)
         except Exception as e:
             r={'ok':False,'step':'exception','error':str(e)[:150]}; print('  ❌ 异常:',r['error'])
         r['label']=a.get('label') or a.get('user'); res.append(r)
@@ -173,6 +210,8 @@ def run(dry=False):
     for r in res:
         print('  %-12s %s  %s'%(r['label'],'✅' if r['ok'] else '❌', r.get('error') or r.get('detail','')))
     print('成功 %d / %d'%(sum(1 for r in res if r['ok']),len(res)))
+    # 有失败则以非零码退出，供 Worker 判定任务失败
+    return 0 if all(r['ok'] for r in res) else 1
 
 if __name__=='__main__':
-    run(dry='--dry' in sys.argv)
+    sys.exit(run(dry='--dry' in sys.argv))

@@ -91,6 +91,7 @@ async def execute(task_uid: str) -> None:
         dry = task.dry_run
         student_id = account.student_id
         fence, lon, lat = account.fence_address, account.longitude, account.latitude
+        photo, dev, label = account.photo_path, account.device_id, account.label
 
     started = _now()
     await _set_status(task_id, status="running", started_at=started, current_step="启动中")
@@ -114,6 +115,7 @@ async def execute(task_uid: str) -> None:
         async for ev in run_sign(student_id=student_id, password=password,
                                  dry_run=dry, timeout=timeout,
                                  position=fence, longitude=lon, latitude=lat,
+                                 photo=photo, device_id=dev, label=label,
                                  should_cancel=lambda: cancelled_flag["v"] or _stopping):
             if ev["type"] == "step":
                 step = ev["step"]
