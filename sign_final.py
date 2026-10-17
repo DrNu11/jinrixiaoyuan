@@ -88,11 +88,12 @@ def solve_captcha(c, dev, uid=None):
 
 FENCE='菏泽职业学院9号楼'
 
-def sign_one(acc, dry=False, numbered=False):
+def sign_one(acc, dry=False, numbered=False, wait=False):
     """给单个账号签到。acc: {user,password,photo,device_id?,label?,position?,lon?,lat?}
 
     numbered=True 时按 `[N] 消息` 输出（Web 适配器按这个格式解析当前步骤）；
     否则输出 `  [别名] 消息`（批量模式更好读）。
+    wait=True 时若服务端回「查寝未开始」，每 30 秒重试直到窗口开启（最多 25 分钟）。
 
     返回 {'ok':bool,'step':str,'error':str?,'detail':str?}
     """
@@ -159,9 +160,17 @@ def sign_one(acc, dry=False, numbered=False):
     H={'Content-Type':'application/json','User-Agent':UA,'Accept':'*/*',
        'Accept-Language':'zh-Hans-CN','CpdailyClientType':'CPDAILY','CpdailyStandAlone':'0',
        'deviceType':'2','CacheTimeValue':'0','tenantId':TID}
-    r=c.s.post(ATT+'/submitSign',headers=H,data=json.dumps(body,ensure_ascii=False),
-               verify=False,timeout=30)
-    txt=r.text[:250]
+    # --wait: 任务已发布但窗口未开时轮询等待，最多等到窗口结束（20 分钟）+ 缓冲
+    deadline = time.time() + 1500 if wait else 0
+    while True:
+        r=c.s.post(ATT+'/submitSign',headers=H,data=json.dumps(body,ensure_ascii=False),
+                   verify=False,timeout=30)
+        txt=r.text[:250]
+        if '查寝未开始' in txt and wait and time.time() < deadline:
+            P('窗口未开，30 秒后重试…')
+            time.sleep(30)
+            continue
+        break
     P('submitSign ->',txt)
     time.sleep(2)
     d2=(c.list_attendance().get('datas') or {})
@@ -194,7 +203,7 @@ def load_accounts():
         return json.load(open('accounts.json', encoding='utf-8'))
     raise SystemExit('未提供账号：设 CPD_USER/CPD_PASS，或创建 accounts.json')
 
-def run(dry=False):
+def run(dry=False, wait=False):
     accs=load_accounts()
     single=len(accs)==1          # 单账号时输出 [N] 行，Web 适配器按这个格式解析步骤
     print('=== 批量签到：%d 个账号 ==='%len(accs))
@@ -202,7 +211,7 @@ def run(dry=False):
     for i,a in enumerate(accs,1):
         print('\n--- [%d/%d] %s ---'%(i,len(accs),a.get('label') or a.get('user')))
         try:
-            r=sign_one(a,dry=dry,numbered=single)
+            r=sign_one(a,dry=dry,numbered=single,wait=wait)
         except Exception as e:
             r={'ok':False,'step':'exception','error':str(e)[:150]}; print('  ❌ 异常:',r['error'])
         r['label']=a.get('label') or a.get('user'); res.append(r)
@@ -214,4 +223,5 @@ def run(dry=False):
     return 0 if all(r['ok'] for r in res) else 1
 
 if __name__=='__main__':
-    sys.exit(run(dry='--dry' in sys.argv))
+    argv=sys.argv[1:]
+    sys.exit(run(dry='--dry' in argv, wait='--wait' in argv or os.environ.get('CPD_WAIT')=='1'))
