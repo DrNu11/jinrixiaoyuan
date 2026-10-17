@@ -37,11 +37,13 @@ HEADERS = {
 
 
 class Cpdaily:
-    def __init__(self, base=BASE):
+    def __init__(self, base=BASE, device_id=None):
+        """device_id 显式传入时用它登录（多账号必须各自独立，否则服务端会把
+        第二个账号的登录认成第一个账号的设备，submitSign 回「手机已被占用」）。"""
         self.base = base
         self.s = requests.Session()
         self.s.headers['User-Agent'] = 'Mozilla/5.0 (Linux; Android 13)'
-        self.device_id = self._device_id()
+        self.device_id = device_id or self._device_id()
         self.fingerprint_id = 'fp_fallback_' + self.device_id
         self.lt = None
         self._ocr = None

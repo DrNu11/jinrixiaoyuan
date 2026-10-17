@@ -51,9 +51,10 @@ def upload_photo(c, path='myphoto.jpg'):
         print('  OSS 上传失败 %s %s'%(r.status_code,r.text[:120])); return ''
     return c.api(ATT+'/previewAttachment',{'ossKey':key}).get('datas') or ''
 
-def solve_captcha(c, dev, uid=None):
-    """仅当 checkValidation.validation==true 时才走（人工报格子号）"""
-    uid=uid or UID
+CAP_STATE='.captcha_state.json'
+
+def _cap_create(c, dev, uid):
+    """建一次场景验证码：下 9 图、拼图，返回 (result, codes)。"""
     r=c.s.post(c.base+'/captcha-open-api/v1/captcha/create/scenesImage',
         headers={'X-Requested-With':'XMLHttpRequest','deviceId':dev},
         files=[(k,(None,v)) for k,v in {'accountKey':AK,'sceneCode':SC,'tenantId':TID,'userId':uid}.items()],
@@ -63,28 +64,58 @@ def solve_captcha(c, dev, uid=None):
     for i,im in enumerate(res.get('imageInfos') or []):
         open('cap/%d.jpg'%i,'wb').write(c.s.get(im['path'],verify=False,timeout=25).content)
         codes.append(im['code'])
-    T=300; sh=Image.new('RGB',(T*3+8,T*3+8),(20,20,20)); dr=ImageDraw.Draw(sh)
+    # 源图 200x200，用 NEAREST 放大保持像素锐利（LANCZOS 会糊，影响人眼识别）
+    T=400; sh=Image.new('RGB',(T*3+8,T*3+8),(20,20,20)); dr=ImageDraw.Draw(sh)
     for i in range(9):
-        im=ImageOps.autocontrast(Image.open('cap/%d.jpg'%i).convert('RGB').resize((T,T),Image.LANCZOS),cutoff=0)
+        im=ImageOps.autocontrast(Image.open('cap/%d.jpg'%i).convert('RGB').resize((T,T),Image.NEAREST),cutoff=0)
         x,y=(i%3)*(T+4),(i//3)*(T+4); sh.paste(im,(x,y))
-        dr.rectangle([x,y,x+64,y+52],fill=(255,235,0)); dr.text((x+18,y+14),str(i),fill=(0,0,0))
-    sh.save('cap/answer_sheet.jpg',quality=88,optimize=True)
-    print('  目标=【%s】 图=%s/cap/answer_sheet.jpg'%(res.get('name'),os.getcwd()))
-    # Web 控制台是无头子进程，没有 stdin；这里给明确指引而不是抛 EOF 异常
-    if not sys.stdin.isatty():
-        print('  ❌ 该账号被服务端要求验证码，但当前是非交互环境（Web 控制台）')
-        print('     拼图已生成，请改用命令行人工签到：.venv/bin/python sign_final.py')
-        return ''
-    os.system('open cap/answer_sheet.jpg')
-    raw=input('  格子号: ').strip()
-    idx=[int(x) for x in raw.replace(',',' ').split() if x.strip().isdigit()]
-    f=[(k,(None,v)) for k,v in {'accountKey':AK,'sceneCode':SC,'tenantId':TID,'userId':UID}.items()]
-    f.append(('scenesImageCode',(None,res.get('code'))))
+        dr.rectangle([x,y,x+76,y+60],fill=(255,235,0)); dr.text((x+22,y+18),str(i),fill=(0,0,0))
+    sh.save('cap/answer_sheet.jpg',quality=92,optimize=True)
+    return res, codes
+
+def _cap_validate(c, dev, uid, scene, codes, idx):
+    f=[(k,(None,v)) for k,v in {'accountKey':AK,'sceneCode':SC,'tenantId':TID,'userId':uid}.items()]
+    f.append(('scenesImageCode',(None,scene)))
     for i in idx: f.append(('scenesImageCodes',(None,codes[i])))
     j=c.s.post(c.base+'/captcha-open-api/v1/captcha/validate/scenesImage',
         headers={'X-Requested-With':'XMLHttpRequest','deviceId':dev},files=f,verify=False,timeout=25).json()
     print('  validate ->',json.dumps(j,ensure_ascii=False)[:120])
     return j.get('result') if j.get('code')==200 else ''
+
+def solve_captcha(c, dev, uid=None):
+    """按需解验证码，三种模式：
+
+    - CPD_TILES="1 3 4" + 已有状态 → 复用保存的挑战直接验证（两段式第二段）
+    - CPD_PREP=1 → 只建挑战、存状态、出图，返回 'PREP'（第一段）
+    - 否则交互式：出图 → 等 stdin 报格子号
+    """
+    uid=uid or UID
+    tiles=os.environ.get('CPD_TILES','').strip()
+    if tiles and os.path.exists(CAP_STATE):
+        st=json.load(open(CAP_STATE))
+        idx=[int(x) for x in tiles.replace(',',' ').split() if x.strip().isdigit()]
+        if not idx:
+            print('  ❌ CPD_TILES 解析为空'); return ''
+        print('  复用挑战【%s】，年龄 %.0f 秒'%(st.get('name'),time.time()-st.get('ts',0)))
+        return _cap_validate(c, st['device'], uid, st['scene'], st['codes'], idx)
+
+    res, codes = _cap_create(c, dev, uid)
+    json.dump({'device':dev,'scene':res.get('code'),'codes':codes,
+               'name':res.get('name'),'ts':time.time()},
+              open(CAP_STATE,'w'),ensure_ascii=False)
+    print('  目标=【%s】 图=%s/cap/answer_sheet.jpg'%(res.get('name'),os.getcwd()))
+    if os.environ.get('CPD_PREP')=='1':
+        print('  [prep] 挑战已保存（TTL 2-3 分钟）。看图后重跑并设 CPD_TILES="格子号"')
+        return 'PREP'
+    # Web 控制台是无头子进程，没有 stdin；这里给明确指引而不是抛 EOF 异常
+    if not sys.stdin.isatty():
+        print('  ❌ 该账号被服务端要求验证码，但当前是非交互环境（Web 控制台）')
+        print('     拼图已生成，请改用命令行两段式：CPD_PREP=1 出图 → CPD_TILES="1 3" 续跑')
+        return ''
+    os.system('open cap/answer_sheet.jpg')
+    raw=input('  格子号: ').strip()
+    idx=[int(x) for x in raw.replace(',',' ').split() if x.strip().isdigit()]
+    return _cap_validate(c, dev, uid, res.get('code'), codes, idx)
 
 FENCE='菏泽职业学院9号楼'
 
@@ -99,7 +130,9 @@ def sign_one(acc, dry=False, numbered=False, wait=False):
     """
     user=acc['user']; tag=acc.get('label') or user
     uid=acc.get('uid') or user
-    dev=acc.get('device_id') or DEVICE_ID
+    # 设备 ID：优先账号配置；未配则按学号确定性生成（同账号每次一致，不同账号互不冲突）。
+    # 绝不能回落到共享常量 —— 那会让服务端把两个账号认成同一台手机。
+    dev=acc.get('device_id') or str(uuid.uuid5(uuid.NAMESPACE_DNS,'cpdaily:'+user)).upper()
     photo_path=acc.get('photo') or 'myphoto.jpg'
     _n=[0]
     def P(*a):
@@ -109,7 +142,7 @@ def sign_one(acc, dry=False, numbered=False, wait=False):
         else:
             print('  [%s] %s'%(tag, msg))
 
-    c=Cpdaily()
+    c=Cpdaily(device_id=dev)
     if not c.login(user, acc['password']):
         P('❌ 登录失败'); return {'ok':False,'step':'login','error':'登录失败'}
     P('登录 OK')
@@ -139,7 +172,11 @@ def sign_one(acc, dry=False, numbered=False, wait=False):
     cv=(c.api(ATT+'/checkValidation',{'deviceId':dev,'qrUuid':''}).get('datas') or {})
     need=bool(cv.get('validation'))
     P('checkValidation -> 需要验证码=%s'%need)
-    ticket=solve_captcha(c,str(uuid.uuid4()),uid) if need else ''
+    # 验证码建图/验签与 submitSign 必须用同一个 deviceId，否则票可能因设备不一致而失效
+    ticket=solve_captcha(c,dev,uid) if need else ''
+    if ticket=='PREP':
+        P('⏸ 挑战已出图，等你报格子号后重跑（CPD_TILES="1 3"）')
+        return {'ok':True,'step':'prep','detail':'挑战已出图，等待报格子号'}
     if need and not ticket:
         P('❌ 该账号被服务端要求验证码，需人工识图')
         P('   请用命令行跑：.venv/bin/python sign_final.py')
@@ -161,13 +198,15 @@ def sign_one(acc, dry=False, numbered=False, wait=False):
        'Accept-Language':'zh-Hans-CN','CpdailyClientType':'CPDAILY','CpdailyStandAlone':'0',
        'deviceType':'2','CacheTimeValue':'0','tenantId':TID}
     # --wait: 任务已发布但窗口未开时轮询等待，最多等到窗口结束（20 分钟）+ 缓冲
-    deadline = time.time() + 1500 if wait else 0
+    # --wait: 任务常提前 1-2 小时发布，默认最多等 3 小时（可用 CPD_WAIT_SEC 覆盖）
+    wait_sec = int(os.environ.get('CPD_WAIT_SEC') or 10800)
+    deadline = time.time() + wait_sec if wait else 0
     while True:
         r=c.s.post(ATT+'/submitSign',headers=H,data=json.dumps(body,ensure_ascii=False),
                    verify=False,timeout=30)
         txt=r.text[:250]
         if '查寝未开始' in txt and wait and time.time() < deadline:
-            P('窗口未开，30 秒后重试…')
+            P('窗口未开，30 秒后重试…（剩余 %.0f 分钟）'%((deadline-time.time())/60))
             time.sleep(30)
             continue
         break

@@ -1,7 +1,17 @@
 [
-  {"label": "臧启升", "user": "20251260291", "password": "5201314@Zqs",
-   "photo": "myphoto.jpg", "device_id": "FD6606AE-0609-430C-A4B1-303B088C637A"},
-
-  {"label": "卜德增", "user": "20251260284", "password": "Bdz@11270615",
-   "photo": "photo_bdz.jpg", "device_id": "FD6606AE-0609-430C-A4B1-303B088C637A"}
+  {
+    "label": "臧启升",
+    "user": "20251260291",
+    "password": "5201314@Zqs",
+    "photo": "myphoto.jpg",
+    "device_id": "FD6606AE-0609-430C-A4B1-303B088C637A"
+  },
+  {
+    "label": "卜德增",
+    "user": "20251260284",
+    "password": "Bdz@11270615",
+    "photo": "photo_bdz.jpg",
+    "device_id": "7743F804-B87A-44D7-B773-4B33517F2F1C",
+    "_note": "deviceId 待换成卜德增真机值（用 Stream 抓一次包）；现为占位"
+  }
 ]
